@@ -56,9 +56,10 @@ func SetupClient(repository *remote.Repository, transport http.RoundTripper) err
 	}
 
 	client := &auth.Client{
-		Client:     httpClient,
-		Credential: credentials.Credential(store),
-		Cache:      auth.NewCache(),
+		Client:               httpClient,
+		Credential:           credentials.Credential(store),
+		Cache:                auth.NewCache(),
+		BlockedRealmPrefixes: append(auth.DefaultBlockedRealmPrefixes(), auth.PrivateRealmPrefixes()...),
 	}
 	client.SetUserAgent("go-gather")
 
