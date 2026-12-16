@@ -18,6 +18,7 @@ package registry
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -135,5 +136,24 @@ func TestSetupClientTransportPassthrough(t *testing.T) {
 	httpClient := authClient.Client
 	if httpClient.Transport != customTransport {
 		t.Errorf("expected custom transport passed through, got %T", httpClient.Transport)
+	}
+}
+
+func TestSetupClientBlocksPrivateBearerRealmPrefixes(t *testing.T) {
+	r := remote.Repository{}
+	r.Reference = registry.Reference{Registry: "quay.io"}
+
+	if err := SetupClient(&r, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	authClient, ok := r.Client.(*auth.Client)
+	if !ok {
+		t.Fatalf("expected *auth.Client, got %T", r.Client)
+	}
+
+	want := append(auth.DefaultBlockedRealmPrefixes(), auth.PrivateRealmPrefixes()...)
+	if !slices.Equal(authClient.BlockedRealmPrefixes, want) {
+		t.Errorf("BlockedRealmPrefixes = %v, want %v", authClient.BlockedRealmPrefixes, want)
 	}
 }
