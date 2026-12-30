@@ -277,6 +277,62 @@ func TestGitGatherer_Gather_SubdirSymlinkEscape(t *testing.T) {
 	}
 }
 
+func TestGitMetadata_GetPinnedURL(t *testing.T) {
+	const commit = "d2b5eca440cbe01e3bdf7b8bf7482a833b5436fd"
+
+	testCases := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{"no ref", "github.com/org/repo", "git::github.com/org/repo?ref=" + commit},
+		{"ref", "https://github.com/org/repo.git?ref=main", "git::github.com/org/repo.git?ref=" + commit},
+		{"scp style", "git@github.com:org/repo.git?ref=main", "git::github.com/org/repo.git?ref=" + commit},
+		{"subdir before ref", "github.com/org/repo.git//path/to/dir?ref=main", "git::github.com/org/repo.git//path/to/dir?ref=" + commit},
+		{"subdir after ref", "github.com/org/repo.git?ref=main//path/to/dir", "git::github.com/org/repo.git//path/to/dir?ref=" + commit},
+		{"scp style with subdir after ref", "git@github.com:org/repo.git?ref=main//dir", "git::github.com/org/repo.git//dir?ref=" + commit},
+		{"subdir after depth", "github.com/org/repo.git?ref=main&depth=1//dir", "git::github.com/org/repo.git//dir?ref=" + commit},
+		{"depth before ref", "github.com/org/repo.git?depth=1&ref=main", "git::github.com/org/repo.git?ref=" + commit},
+		{"escaped subdir after ref", "github.com/org/repo.git?ref=main//my%20dir", "git::github.com/org/repo.git//my%20dir?ref=" + commit},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := GitMetadata{LatestCommit: commit}
+
+			got, err := m.GetPinnedURL(tc.url)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("GetPinnedURL(%q) = %q, want %q", tc.url, got, tc.want)
+			}
+
+			// The pinned URL must point to the same directory
+			_, _, wantSubdir, _, err := processUrl(tc.url)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			_, ref, subdir, _, err := processUrl(got)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if ref != commit || subdir != wantSubdir {
+				t.Errorf("pinned URL resolves to ref %q and subdir %q, want %q and %q", ref, subdir, commit, wantSubdir)
+			}
+
+			// Pinning again must not change the URL
+			again, err := m.GetPinnedURL(got)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if again != got {
+				t.Errorf("pinning again changed the URL to %q", again)
+			}
+		})
+	}
+}
+
 func TestProcessUrl(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
