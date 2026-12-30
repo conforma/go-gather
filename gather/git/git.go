@@ -202,7 +202,9 @@ func (g GitMetadata) Get() interface{} {
 	return g
 }
 
-// GetPinnedURL returns a git:: URL pinned to the latest commit hash.
+// GetPinnedURL returns a git:: URL pinned to the latest commit hash. The
+// subdirectory is kept wherever Gather accepts it: in the path or at the end
+// of a query parameter, e.g. "?ref=main//path/to/dir".
 func (g GitMetadata) GetPinnedURL(u string) (string, error) {
 	if len(u) == 0 {
 		return "", fmt.Errorf("empty URL")
@@ -216,7 +218,21 @@ func (g GitMetadata) GetPinnedURL(u string) (string, error) {
 	if strings.HasPrefix(u, "git@") {
 		u = strings.Replace(strings.Split(u, "git@")[1], ":", "/", 1)
 	}
-	return "git::" + strings.SplitN(u, "?ref=", 2)[0] + "?ref=" + g.LatestCommit, nil
+
+	base, rawQuery, _ := strings.Cut(u, "?")
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return "", fmt.Errorf("failed to parse URL query: %w", err)
+	}
+	var subdir string
+	extractKeyFromQuery(q, "ref", &subdir)
+	extractKeyFromQuery(q, "depth", &subdir)
+	// As in processUrl, a subdirectory in the path takes precedence
+	if subdir != "" && !strings.Contains(base, "//") {
+		base += "//" + (&url.URL{Path: subdir}).EscapedPath()
+	}
+
+	return "git::" + base + "?ref=" + g.LatestCommit, nil
 }
 
 // NewSSHAgentAuth returns an AuthMethod that uses the SSH agent for authentication.
